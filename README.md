@@ -1,152 +1,442 @@
-# Experiment 3: Analyze Synchronization Mechanisms in Parallel Programs
+# PGC-3: Synchronization Techniques in Parallel Computing
+
+## Project Overview
+
+Synchronization plays an important role in parallel programming because multiple threads may access and modify shared resources simultaneously.
+
+This experiment explores different synchronization techniques used in shared-memory parallel applications. The implementations include unsynchronized execution, OpenMP critical sections, atomic operations, barriers, OpenMP locks and POSIX semaphores.
+
+The main focus is to study how these mechanisms affect program correctness, execution time and performance when multiple threads compete for a shared counter.
+
+A workload of **10,000,000 shared counter increments** is used to evaluate performance across different thread configurations.
 
 ---
 
-## Executive Summary
+## 1. Objectives
 
-Empirical concurrency analysis implementing and benchmarking fundamental shared-memory synchronization mechanisms: an **unsynchronized race update**, **critical sections**, **atomic operations**, **barriers**, and **POSIX semaphores/locks**, evaluating correctness, execution time, and scalability across 1, 2, 4, and 8 threads on a workload of **10,000,000 shared counter increments**.
+The experiment aims to:
 
-```mermaid
-flowchart LR
-    Input["Workload: 10M Increments<br/>Target Counter = 10,000,000"] --> Benchmark
-    subgraph Benchmark ["Empirical Synchronization Evaluation (8 Threads)"]
-        direction TB
-        M1["Unsynchronized (Race) — 0.1044s (84.75% Data Loss)"]
-        M2["Critical Section — 1.4656s (Coarse Mutual Exclusion)"]
-        M3["Hardware Atomic — 0.1867s (Lightweight LOCK XADD)"]
-        M4["OpenMP Lock — 2.4512s (Runtime Mutex Object)"]
-        M5["POSIX Semaphore — Correct (200k Counter Updates)"]
-        M6["OpenMP Barrier — Deterministic Phase Rendezvous"]
-    end
-    Benchmark --> Output["Optimal Result:<br/>Hardware Atomics 7.85x Faster than Critical & 13.13x Faster than Locks"]
+- Understand synchronization requirements in multithreaded applications.
+- Demonstrate race conditions through concurrent counter updates.
+- Implement mutual exclusion using critical sections.
+- Explore atomic operations for safe shared-variable updates.
+- Study barrier synchronization between threads.
+- Implement synchronization using POSIX semaphores.
+- Compare different synchronization mechanisms.
+- Measure execution time and computational throughput.
+- Analyse performance degradation under increasing thread contention.
+
+## 2. Synchronization Techniques Studied
+
+The following mechanisms are implemented and evaluated.
+
+### 2.1 Unsynchronized Execution (Race Condition)
+
+This implementation allows multiple threads to update a shared counter without synchronization.
+
+When multiple threads perform read-modify-write operations simultaneously, some updates may be lost.
+
+**Observation:** The final counter value can become incorrect because of concurrent memory access.
+
+### 2.2 Critical Section
+
+OpenMP critical sections ensure that only one thread executes a protected section of code at a time.
+
+Implementation directive:
+
+```c
+#pragma omp critical
 ```
 
-> **Key Findings**:
-> 1. **Hardware Atomic Superiority**: `#pragma omp atomic` completed 10 million increments in **0.1867s at 8 threads**—**7.85× faster than Critical sections (1.4656s)** and **13.13× faster than OpenMP Locks (`omp_lock_t` at 2.4512s)** while maintaining 100% numerical correctness.
-> 2. **Data Race Catastrophic Loss**: Unsynchronized concurrent execution destroyed **84.75% of updates at 8 threads** in the comparison suite (counter reached only `1,524,653 / 10,000,000`) and **89.61% of updates** in the standalone `./race` run (`1,039,283 / 10,000,000`) due to non-atomic Read-Modify-Write collisions.
-> 3. **Serialization Bottleneck**: Critical sections and OS-level locks serialize access under contention, causing queueing and context-switching overhead that inflates 8-thread runtime by **20.50×** (`0.0715s -> 1.4656s`) for Critical and **31.67×** (`0.0774s -> 2.4512s`) for Locks.
+This prevents simultaneous updates to the shared counter and maintains correctness.
+
+However, threads must wait for access to the protected section, which can increase execution time.
+
+### 2.3 Atomic Operations
+
+Atomic operations ensure that a shared-variable update is performed as one indivisible operation.
+
+Implementation directive:
+
+```c
+#pragma omp atomic
+```
+
+Unlike a general critical section, atomic operations are designed for specific shared-memory operations and can reduce synchronization overhead.
+
+### 2.4 Barrier Synchronization
+
+A barrier provides a synchronization point for a group of threads.
+
+Implementation directive:
+
+```c
+#pragma omp barrier
+```
+
+Every thread must reach the barrier before any thread can proceed beyond it.
+
+This is useful when a parallel program contains multiple execution phases.
+
+### 2.5 OpenMP Locks
+
+OpenMP locks provide explicit control over mutual exclusion.
+
+Important functions:
+
+- `omp_init_lock()`
+- `omp_set_lock()`
+- `omp_unset_lock()`
+- `omp_destroy_lock()`
+
+Locks prevent multiple threads from modifying protected shared data simultaneously.
+
+### 2.6 POSIX Semaphores
+
+POSIX semaphores provide synchronization through a counter-based mechanism.
+
+Important functions:
+
+- `sem_init()`
+- `sem_wait()`
+- `sem_post()`
+- `sem_destroy()`
+
+The experiment uses semaphore synchronization to maintain correctness during concurrent counter updates.
 
 ---
 
-## Repository Structure
+## 3. Implementation Summary
+
+| Program | Source file | Purpose |
+|---|---|---|
+| Program 1 | `race.c` | Demonstrates unsynchronized counter updates |
+| Program 2 | `critical.c` | Implements OpenMP critical sections |
+| Program 3 | `atomic.c` | Uses atomic operations |
+| Program 4 | `barrier.c` | Demonstrates phased thread synchronization |
+| Program 5 | `semaphore.c` | Implements POSIX semaphore synchronization |
+| Program 6 | `compare_sync.c` | Compares synchronization performance |
+| Build configuration | `Makefile` | Automates compilation |
+
+All implementation files are maintained inside the `src/` directory.
+
+The laboratory manual is maintained separately inside `docs/`.
+
+## 4. Experimental Configuration
+
+The comparison benchmark performs ten million shared counter increments.
+
+| Parameter | Configuration |
+|---|---|
+| Total increments | 10,000,000 |
+| Thread configurations | 1, 2, 4, 8 |
+| Programming language | C |
+| Parallel framework | OpenMP |
+| Synchronization library | POSIX Semaphores |
+| Compiler | GCC |
+| Development environment | WSL Ubuntu |
+| Expected benchmark counter | 10,000,000 |
+
+The semaphore demonstration uses a separate workload of 200,000 increments.
+
+## 5. Experimental Performance Results
+
+The following measurements were obtained from the `compare_sync` benchmark.
+
+### 5.1 Execution Time and Correctness
+
+| Mechanism | Threads | Final Counter | Execution Time (s) |
+|---|---:|---:|---:|
+| Race | 1 | 10,000,000 | 0.0898 |
+| Race | 2 | 4,757,077 | 0.8628 |
+| Race | 4 | 2,407,346 | 0.0871 |
+| Race | 8 | 1,524,653 | 0.1044 |
+| Atomic | 1 | 10,000,000 | 0.0262 |
+| Atomic | 2 | 10,000,000 | 0.1178 |
+| Atomic | 4 | 10,000,000 | 0.1362 |
+| Atomic | 8 | 10,000,000 | 0.1867 |
+| Critical | 1 | 10,000,000 | 0.0715 |
+| Critical | 2 | 10,000,000 | 0.3884 |
+| Critical | 4 | 10,000,000 | 0.8596 |
+| Critical | 8 | 10,000,000 | 1.4656 |
+| OpenMP Lock | 1 | 10,000,000 | 0.0774 |
+| OpenMP Lock | 2 | 10,000,000 | 0.5356 |
+| OpenMP Lock | 4 | 10,000,000 | 1.2421 |
+| OpenMP Lock | 8 | 10,000,000 | 2.4512 |
+
+### 5.2 Performance Overhead
+
+| Mechanism | Threads | Overhead |
+|---|---:|---:|
+| Race | 1 | 1.00× |
+| Race | 2 | 9.61× |
+| Race | 4 | 0.97× |
+| Race | 8 | 1.16× |
+| Atomic | 1 | 1.00× |
+| Atomic | 2 | 4.50× |
+| Atomic | 4 | 5.20× |
+| Atomic | 8 | 7.13× |
+| Critical | 1 | 1.00× |
+| Critical | 2 | 5.43× |
+| Critical | 4 | 12.02× |
+| Critical | 8 | 20.50× |
+| OpenMP Lock | 1 | 1.00× |
+| OpenMP Lock | 2 | 6.92× |
+| OpenMP Lock | 4 | 16.05× |
+| OpenMP Lock | 8 | 31.67× |
+
+Overhead is calculated as:
+
+\[
+Overhead=\frac{T_P}{T_1}
+\]
+
+where \(T_P\) is the execution time with P threads and \(T_1\) is the single-thread execution time for the same mechanism.
+
+### 5.3 Computational Throughput
+
+Throughput measures the number of operations completed per second.
+
+\[
+Throughput=\frac{N}{T_P\times10^6}
+\]
+
+The unit used is Mops/s (million operations per second).
+
+| Mechanism | Threads | Throughput (Mops/s) |
+|---|---:|---:|
+| Race | 1 | 111.36 |
+| Race | 2 | 11.59 |
+| Race | 4 | 114.81 |
+| Race | 8 | 95.79 |
+| Atomic | 1 | 381.68 |
+| Atomic | 2 | 84.89 |
+| Atomic | 4 | 73.42 |
+| Atomic | 8 | 53.56 |
+| Critical | 1 | 139.86 |
+| Critical | 2 | 25.75 |
+| Critical | 4 | 11.63 |
+| Critical | 8 | 6.82 |
+| OpenMP Lock | 1 | 129.20 |
+| OpenMP Lock | 2 | 18.67 |
+| OpenMP Lock | 4 | 8.05 |
+| OpenMP Lock | 8 | 4.08 |
+
+## 6. Analysis of Experimental Findings
+
+### Atomic Operations
+
+Atomic operations provided the best performance among the synchronization methods in the eight-thread comparison.
+
+The measured execution time was 0.1867 seconds, with a throughput of 53.56 Mops/s.
+
+At eight threads, atomic operations were approximately:
+
+- 7.85× faster than critical sections.
+- 13.13× faster than OpenMP locks.
+
+They also maintained the expected counter value of 10,000,000.
+
+### Race Conditions
+
+The unsynchronized implementation produced incorrect counter values as the number of threads increased.
+
+Recorded data loss:
+
+| Threads | Final Counter | Lost Updates |
+|---:|---:|---:|
+| 2 | 4,757,077 | 52.43% |
+| 4 | 2,407,346 | 75.93% |
+| 8 | 1,524,653 | 84.75% |
+
+The standalone race condition program also recorded a final counter value of 1,039,283 out of 10,000,000 increments, corresponding to 89.61% data loss.
+
+This demonstrates why synchronization is essential when multiple threads modify shared variables.
+
+### Critical Sections
+
+Critical sections maintain correctness by allowing only one thread to execute the protected operation at a time.
+
+However, increasing thread contention results in longer waiting times.
+
+At eight threads, execution time increased from 0.0715 seconds to 1.4656 seconds, representing a 20.50× overhead.
+
+### OpenMP Locks
+
+OpenMP locks also ensure mutual exclusion, but their measured overhead increased considerably with additional threads.
+
+At eight threads, the execution time reached 2.4512 seconds, corresponding to a 31.67× overhead.
+
+### Barrier Synchronization
+
+The barrier experiment demonstrates phased execution.
+
+All participating threads must reach the synchronization point before proceeding to the next phase.
+
+This ensures proper coordination when different stages of a parallel computation depend on one another.
+
+### POSIX Semaphores
+
+The semaphore implementation successfully maintained the expected counter value of 200,000.
+
+Semaphores provide a general-purpose synchronization mechanism that can also be used in producer-consumer and resource-management problems.
+
+## 7. Graphical Performance Analysis
+
+The experiment includes generated graphs to make the benchmark comparisons easier to understand.
+
+The `graphs/` directory contains:
+
+- Performance comparison dashboard.
+- Execution time comparison.
+- Thread contention overhead analysis.
+- Throughput and data-loss visualisations.
+
+### Performance Dashboard
+
+The combined dashboard presents the measured behaviour of the synchronization mechanisms across different thread configurations.
+
+It helps identify the relationship between execution time, throughput, synchronization overhead and lost updates.
+
+The contention analysis further illustrates how critical sections and locks become expensive when many threads compete for the same resource.
+
+## 8. Repository Organisation
 
 ```text
-Experiment_3/
-├── docs/
-│   └── Exp_3_Synchronization_Mechanisms.pdf             # Official syllabus laboratory manual
-├── graphs/                                             # Generated benchmark dashboards and contention plots
-├── images/                                             # Authentic laboratory terminal screenshots
-├── scripts/
-│   └── generate_charts.py                              # Python script to regenerate performance charts
-├── src/
-│   ├── race.c                                          # Program 1: Unsynchronized race condition
-│   ├── critical.c                                      # Program 2: OpenMP critical section
-│   ├── atomic.c                                        # Program 3: OpenMP hardware atomic operation
-│   ├── barrier.c                                       # Program 4: OpenMP phased barrier synchronization
-│   ├── semaphore.c                                     # Program 5: POSIX semaphore synchronization
-│   ├── compare_sync.c                                  # Program 6: Multi-thread comparison benchmark suite
-│   └── Makefile                                        # Automated compilation build script
+PGC-3/
+│
+├── README.md
 ├── .gitignore
-└── README.md
+│
+├── docs/
+│   └── Exp_3_Synchronization_Mechanisms.pdf
+│
+├── graphs/
+│   └── Performance charts and dashboards
+│
+├── images/
+│   └── Terminal execution screenshots
+│
+├── scripts/
+│   └── generate_charts.py
+│
+└── src/
+    ├── race.c
+    ├── critical.c
+    ├── atomic.c
+    ├── barrier.c
+    ├── semaphore.c
+    ├── compare_sync.c
+    └── Makefile
 ```
 
+## 9. Compilation and Execution
+
+The programs can be compiled in a Linux environment using GCC with OpenMP and POSIX thread support.
+
+### Compile using Makefile
+
+Navigate to the source directory:
+
+```bash
+cd src
+```
+
+Compile the programs:
+
+```bash
+make
+```
+
+### Individual Compilation
+
+Race condition:
+
+```bash
+gcc -Wall -O2 -fopenmp race.c -o race
+./race
+```
+
+Critical section:
+
+```bash
+gcc -Wall -O2 -fopenmp critical.c -o critical
+./critical
+```
+
+Atomic operation:
+
+```bash
+gcc -Wall -O2 -fopenmp atomic.c -o atomic
+./atomic
+```
+
+Barrier:
+
+```bash
+gcc -Wall -O2 -fopenmp barrier.c -o barrier
+./barrier
+```
+
+POSIX semaphore:
+
+```bash
+gcc -Wall -O2 -fopenmp -pthread semaphore.c -o semaphore
+./semaphore
+```
+
+Comparison benchmark:
+
+```bash
+gcc -Wall -O2 -fopenmp compare_sync.c -o compare_sync
+./compare_sync
+```
+
+### Generate Graphs
+
+From the repository root:
+
+```bash
+python3 scripts/generate_charts.py
+```
+
+## 10. Important Observations
+
+The experiment demonstrates several important principles of concurrent programming:
+
+1. Shared variables must be protected when multiple threads update them.
+2. Race conditions can result in significant data loss.
+3. Atomic operations provide efficient protection for simple shared-variable updates.
+4. Critical sections guarantee mutual exclusion but can introduce waiting time.
+5. OpenMP locks provide explicit control over access to shared resources.
+6. Barriers coordinate multiple stages of parallel execution.
+7. POSIX semaphores support synchronization through counter-based resource management.
+8. Performance depends on the synchronization method and the amount of thread contention.
+
+## 11. Conclusion
+
+This experiment provided a practical comparison of different synchronization techniques used in parallel applications.
+
+Race conditions demonstrated the problems caused by simultaneous unsynchronized updates. Critical sections, atomic operations, locks and semaphores were implemented to maintain correct access to shared resources.
+
+The benchmark results showed that atomic operations achieved the best performance among the tested synchronization methods for the shared counter workload.
+
+Critical sections and OpenMP locks maintained correctness but experienced considerable execution-time overhead under high contention.
+
+The barrier experiment also demonstrated how threads can be coordinated across multiple execution phases.
+
+Overall, the experiment improved the understanding of data races, mutual exclusion, synchronization and performance trade-offs in parallel programming.
+
 ---
 
-## 1. Synchronization Mechanisms Overview
+**Course:** Parallel and GPU Computing Lab
 
-| Mechanism | Language / OS Primitives | Microarchitectural Behavior | Correctness | Scalability |
-| :--- | :--- | :--- | :---: | :---: |
-| **None (Race)** | Unsynchronized `counter++` | Concurrent Read-Modify-Write memory interleaving | ❌ **84.8% Lost (8T)** | Poor (Wrong result worsens) |
-| **Critical Section** | `#pragma omp critical` | Compiler-managed global lock serializing thread execution | **Correct (10M)** | Poor (20.50× overhead at 8T) |
-| **Atomic Operation** | `#pragma omp atomic` | Indivisible hardware instruction (`LOCK XADD`) at cache controller | **Correct (10M)** | **Good (7.13× overhead at 8T)** |
-| **OpenMP Lock** | `omp_lock_t`, `omp_set_lock` | Runtime mutex object wrapping OS-level synchronization primitives | **Correct (10M)** | Poor (31.67× overhead at 8T) |
-| **POSIX Semaphore** | `sem_t`, `sem_wait`, `sem_post` | Counter-based OS kernel synchronization object | **Correct (200k)** | Moderate (System-call overhead) |
-| **Barrier** | `#pragma omp barrier` | Rendezvous synchronization halting threads until team alignment | **Phase Alignment** | Moderate (Slowest thread bound) |
+**Experiment:** 3 – Synchronization Mechanisms in Parallel Programs
 
----
+**Programming Language:** C
 
-## 2. Source Code References
+**Parallel Framework:** OpenMP
 
-All C source code files and build automation reside in [`src/`](src/), alongside the laboratory manual in [`docs/`](docs/):
+**Synchronization Technologies:** Atomic Operations, Critical Sections, Locks, Barriers and POSIX Semaphores
 
-| Program | Source File Link | Description / Implementation Highlights |
-| :--- | :--- | :--- |
-| **Program 1: Race** | [`src/race.c`](src/race.c) | Unprotected loop exposing concurrent lost updates |
-| **Program 2: Critical** | [`src/critical.c`](src/critical.c) | Mutual exclusion enclosing counter increment via `#pragma omp critical` |
-| **Program 3: Atomic** | [`src/atomic.c`](src/atomic.c) | Lightweight atomic read-modify-write via `#pragma omp atomic` |
-| **Program 4: Barrier** | [`src/barrier.c`](src/barrier.c) | Two-phase thread coordination via `#pragma omp barrier` rendezvous |
-| **Program 5: Semaphore** | [`src/semaphore.c`](src/semaphore.c) | Thread synchronization via POSIX binary semaphore (`sem_t`) |
-| **Program 6: Compare Sync** | [`src/compare_sync.c`](src/compare_sync.c) | Automated benchmark comparing None, Critical, Atomic, Lock across 1, 2, 4, 8 threads |
-| **Build Configuration** | [`src/Makefile`](src/Makefile) | Compilation script compiling all targets with `gcc -Wall -O2 -fopenmp -pthread` |
-| **Lab Manual** | [`docs/Exp_3_Synchronization_Mechanisms.pdf`](docs/Exp_3_Synchronization_Mechanisms.pdf) | Official laboratory manual specification |
-
----
-
-## 3. Empirical Results & Terminal Outputs
-
-### 3.1 Individual Programs & Two-Phase Barrier Execution
-Execution of `race`, `critical`, `atomic`, `barrier`, and `semaphore` in WSL Ubuntu: showing data race corruption (`Counter=1039283`), deterministic mutual exclusion (`Counter=10000000`), two-phase barrier alignment across 12 threads (all threads completing `"before barrier"` before any thread enters `"after barrier"`), and semaphore correctness (`Counter=200000`):
-
-![Individual Programs and Barrier Execution](images/01_individual_programs_and_barrier.jpg)
-
----
-
-### 3.2 POSIX Semaphore, Thread Scaling & Master Benchmark Suite (`compare_sync`)
-Verification of `semaphore` (`Counter=200000`), custom thread scaling (`OMP_NUM_THREADS=4 ./atomic`, `export OMP_NUM_THREADS=8; ./critical`), and the full `compare_sync` benchmark evaluating None, Critical, Atomic, and Lock over 10,000,000 shared increments across 1, 2, 4, and 8 threads:
-
-![POSIX Semaphore, Thread Scaling, and Compare Sync Output](images/02_semaphore_scaling_and_compare_sync.jpg)
-
----
-
-## 4. Performance Comparison & Charts
-
-### Empirical Benchmark Measurements (10,000,000 Increments)
-
-*Measured directly in the WSL laboratory environment via `compare_sync`:*
-
-| Mechanism | Threads ($P$) | Final Count | Status | Measured Time (s) | Overhead vs. 1T | Throughput (Mops/s) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **None (Race)** | 1 | 10,000,000 | Correct | `0.0898 s` | 1.00× | 111.36 |
-| **Atomic** | 1 | 10,000,000 | Correct | `0.0262 s` | 1.00× | 381.68 |
-| **Critical** | 1 | 10,000,000 | Correct | `0.0715 s` | 1.00× | 139.86 |
-| **Lock (`omp_lock_t`)** | 1 | 10,000,000 | Correct | `0.0774 s` | 1.00× | 129.20 |
-| **None (Race)** | 2 | 4,757,077 | ❌ **52.43% Lost** | `0.8628 s` | 9.61× | 11.59 |
-| **Atomic** | 2 | 10,000,000 | Correct | `0.1178 s` | 4.50× | 84.89 |
-| **Critical** | 2 | 10,000,000 | Correct | `0.3884 s` | 5.43× | 25.75 |
-| **Lock (`omp_lock_t`)** | 2 | 10,000,000 | Correct | `0.5356 s` | 6.92× | 18.67 |
-| **None (Race)** | 4 | 2,407,346 | ❌ **75.93% Lost** | `0.0871 s` | 0.97× | 114.81 |
-| **Atomic** | 4 | 10,000,000 | Correct | `0.1362 s` | 5.20× | 73.42 |
-| **Critical** | 4 | 10,000,000 | Correct | `0.8596 s` | 12.02× | 11.63 |
-| **Lock (`omp_lock_t`)** | 4 | 10,000,000 | Correct | `1.2421 s` | 16.05× | 8.05 |
-| **None (Race)** | 8 | 1,524,653 | ❌ **84.75% Lost** | `0.1044 s` | 1.16× | 95.79 |
-| **Atomic** | 8 | 10,000,000 | Correct | **`0.1867 s`** | **7.13×** | **53.56** |
-| **Critical** | 8 | 10,000,000 | Correct | `1.4656 s` | 20.50× | 6.82 |
-| **Lock (`omp_lock_t`)** | 8 | 10,000,000 | Correct | `2.4512 s` | 31.67× | 4.08 |
-
-$$\text{Throughput} = \frac{N}{T_P \times 10^6} \quad (\text{Mops/s}), \quad \text{Overhead Multiplier} = \frac{T_P}{T_1}$$
-
----
-
-### Benchmark Performance Dashboards
-
-#### 4-Panel Performance Dashboard
-Comparison of execution times, thread scaling, effective throughput, and data loss percentages across synchronization primitives:
-
-![Performance Comparison Dashboard](graphs/performance_comparison_dashboard.png)
-
----
-
-#### Contention Overhead Multiplier ($T_P / T_1$)
-Analysis of synchronization penalty as threads contend for the shared resource:
-
-![Contention Overhead Analysis](graphs/contention_overhead_analysis.png)
-
----
-
-## 5. Key Technical Takeaways
-
-- **Hardware Atomic Efficiency**: `#pragma omp atomic` maps directly to indivisible x86 instructions (`LOCK XADD`), executing at the cache controller level without kernel calls. It completes 8-thread execution in **0.1867s (53.56 Mops/s)**—delivering **7.85× faster execution than Critical sections (1.4656s)** and **13.13× faster execution than OpenMP Locks (2.4512s)**.
-- **Race Condition Severity**: Unprotected concurrent access results in severe data corruption. Data loss escalates from **52.43% at 2 threads** (`4,757,077`) to **75.93% at 4 threads** (`2,407,346`), reaching **84.75% loss at 8 threads** (`1,524,653`).
-- **Critical Section Queueing Delay**: Coarse locking serializes execution, causing thread queueing that increases runtime from **0.0715s to 1.4656s (20.50× penalty)** under 8-thread contention.
-- **OpenMP Lock vs. POSIX Semaphore**: `omp_lock_t` exhibits the steepest contention penalty (**31.67×** slowdown at 8 threads, `2.4512s`), whereas POSIX semaphores (`sem_t`) provide general-purpose OS counter synchronization suitable for coarse-grained producer-consumer workflows.
-- **Barrier Rendezvous**: `#pragma omp barrier` guarantees phased multi-stage synchronization, ensuring all threads reach the barrier before any thread proceeds to downstream computation.
+**Benchmark Workload:** 10,000,000 Shared Counter Increments
